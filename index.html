@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0a0608">
+<title>点击成为超级大贱逼</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%;background:#0a0608;color:#f0d0d8;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 16px;text-align:center}
+.logo{width:min(42vw,168px);height:min(42vw,168px);border-radius:50%;border:3px solid rgba(255,80,120,.55);background:#1a0c10;margin-bottom:28px;object-fit:cover}
+.btn-ad{appearance:none;border:none;cursor:pointer;font-size:clamp(1.05rem,4.2vw,1.35rem);font-weight:800;letter-spacing:.12em;color:#fff;padding:18px 28px;border-radius:999px;background:linear-gradient(180deg,#ff3a4a,#c01028 45%,#8a0818);box-shadow:0 0 20px rgba(255,30,50,.7);margin:6px 0;max-width:92vw}
+.btn-ad-sec{appearance:none;border:1px solid rgba(255,120,140,.45);cursor:pointer;font-size:.95rem;font-weight:700;color:#f5d0d8;padding:14px 22px;border-radius:999px;background:rgba(40,16,22,.92);max-width:92vw;width:100%}
+.btn-row-main{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;max-width:92vw}
+.hint{margin-top:18px;font-size:.9rem;color:#e8a0b0}
+.err{margin-top:12px;font-size:.8rem;color:#ff8a9a;display:none}
+#authOverlay{display:none;position:fixed;inset:0;z-index:9999;background:rgba(8,4,6,.94);flex-direction:column;align-items:center;justify-content:center;padding:28px 18px;text-align:center}
+#authOverlay.show{display:flex}
+#authOverlay a.auth-link{display:inline-block;margin:12px 0;padding:14px 22px;border-radius:999px;background:linear-gradient(180deg,#4da3ff,#1a6fd4);color:#fff;font-weight:800;text-decoration:none}
+#authOverlay .close-x{position:absolute;top:14px;right:16px;border:none;background:0;color:#ccc;font-size:28px;cursor:pointer}
+#authOverlay .warn-box{max-width:22rem;margin:0 auto 14px;padding:14px;border-radius:14px;background:rgba(255,80,100,.12);border:1px solid rgba(255,100,120,.35);color:#ffc0c8;font-size:14px;text-align:left}
+#authOverlay .url-box{max-width:22rem;margin:12px auto 0;padding:10px;border-radius:10px;background:rgba(0,0,0,.35);font-size:11px;word-break:break-all;color:#aaa;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <img class="logo" alt="Logo" width="168" height="168"
+    src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27168%27%20height%3D%27168%27%3E%3Ccircle%20cx%3D%2784%27%20cy%3D%2784%27%20r%3D%2780%27%20fill%3D%27%231a0c10%27%20stroke%3D%27%23ff4d6a%27%20stroke-width%3D%276%27%2F%3E%3Ctext%20x%3D%2784%27%20y%3D%2790%27%20text-anchor%3D%27middle%27%20fill%3D%27%23ffb0c0%27%20font-size%3D%2716%27%20font-family%3D%27sans-serif%27%3E%E5%B9%BF%E5%91%8A%E7%89%8C%3C%2Ftext%3E%3C%2Fsvg%3E">
+  <div class="btn-row-main">
+    <button type="button" class="btn-ad" id="btnAdOAuth">一键授权成为超级大贱逼</button>
+    <button type="button" class="btn-ad-sec" id="btnAdManual">手动发帖（正文已预填）</button>
+  </div>
+  <p class="hint">点「一键授权」将打开 X 授权页（可在推特内完成）。授权后自动发推。</p>
+  <p class="err" id="errMsg"></p>
+</div>
+<div id="authOverlay">
+  <button type="button" class="close-x" id="authClose" aria-label="关闭">×</button>
+  <p id="authStatus">正在打开…</p>
+  <div class="warn-box" id="authWarn" style="display:none"></div>
+  <div class="btn-row">
+    <a class="auth-link" id="authGoLink" href="#" target="_blank" rel="noopener">点此继续</a>
+    <button type="button" class="sec-btn" id="authCopyBtn" style="display:none;appearance:none;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#f0d0d8;border-radius:999px;padding:12px 18px;font-weight:700;margin-top:8px;cursor:pointer">复制链接</button>
+  </div>
+  <p class="hint" id="authHint"></p>
+  <div class="url-box" id="authUrlBox"></div>
+</div>
+<script>
+(function () {
+  var TWITTER_CLIENT_ID = '请替换为你的ClientID';
+  var OAUTH_REDIRECT_URI = 'https://ad-xiaoxin.vercel.app/callback';
+  var OAUTH_SCOPES = 'tweet.write users.read offline.access';
+
+  function showErr(msg) {
+    var e = document.getElementById('errMsg');
+    if (!e) return;
+    e.style.display = 'block';
+    e.textContent = msg;
+  }
+  function showOverlay() {
+    var ov = document.getElementById('authOverlay');
+    if (ov) { ov.classList.add('show'); ov.style.display = 'flex'; }
+  }
+  function copyText(text) {
+    text = String(text || '');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () { return false; });
+    }
+    return Promise.resolve(false);
+  }
+  function buildTweetIntentUrl() {
+    var text = '我自愿成为祖宗的广告牌，被压榨尽最后一点价值，@xiaoxin318260 祖宗万岁!';
+    return 'https://x.com/intent/post?text=' + encodeURIComponent(text);
+  }
+  function randomStr(len) {
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+    var arr = new Uint8Array(len || 64);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(arr);
+    else for (var i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+    var out = '';
+    for (var j = 0; j < arr.length; j++) out += chars[arr[j] % chars.length];
+    return out;
+  }
+  function base64UrlFromBuffer(buf) {
+    var bytes = new Uint8Array(buf);
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+  function sha256Base64Url(str) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)).then(base64UrlFromBuffer);
+  }
+  function fillAuthUi(startUrl, opts) {
+    opts = opts || {};
+    var st = document.getElementById('authStatus');
+    var link = document.getElementById('authGoLink');
+    var warn = document.getElementById('authWarn');
+    var hint = document.getElementById('authHint');
+    var urlBox = document.getElementById('authUrlBox');
+    var copyBtn = document.getElementById('authCopyBtn');
+    if (link) {
+      link.href = startUrl || '#';
+      link.textContent = opts.linkText || '点此继续';
+    }
+    if (urlBox) {
+      urlBox.style.display = startUrl ? 'block' : 'none';
+      urlBox.textContent = startUrl || '';
+    }
+    if (copyBtn) {
+      copyBtn.style.display = startUrl ? 'block' : 'none';
+      copyBtn.onclick = function () {
+        copyText(startUrl).then(function (ok) { copyBtn.textContent = ok ? '已复制' : '复制失败'; });
+      };
+    }
+    if (st) st.textContent = opts.status || '';
+    if (warn) {
+      warn.style.display = opts.warn ? 'block' : 'none';
+      if (opts.warn) warn.innerHTML = opts.warn;
+    }
+    if (hint) hint.innerHTML = opts.hint || '';
+    showOverlay();
+  }
+  function goOAuth() {
+    if (!TWITTER_CLIENT_ID || TWITTER_CLIENT_ID.indexOf('请替换') === 0) {
+      showErr('请先在 index.html 填写 TWITTER_CLIENT_ID');
+      fillAuthUi('', { status: '未配置 Client ID', warn: '在 GitHub 仓库 index.html 里把 TWITTER_CLIENT_ID 改成 X 后台的 Client ID。' });
+      return;
+    }
+    var verifier = randomStr(64);
+    var state = randomStr(24);
+    try {
+      sessionStorage.setItem('wj_ad_pkce_verifier', verifier);
+      sessionStorage.setItem('wj_ad_oauth_state', state);
+    } catch (e) { showErr('无法写入 sessionStorage'); return; }
+    fillAuthUi('', { status: '正在跳转 X 授权…', warn: '将打开 X 授权页，同意后自动发推并回到本站。' });
+    function start(challenge) {
+      var url = 'https://x.com/i/oauth2/authorize'
+        + '?response_type=code'
+        + '&client_id=' + encodeURIComponent(TWITTER_CLIENT_ID)
+        + '&redirect_uri=' + encodeURIComponent(OAUTH_REDIRECT_URI)
+        + '&scope=' + encodeURIComponent(OAUTH_SCOPES)
+        + '&state=' + encodeURIComponent(state)
+        + '&code_challenge=' + encodeURIComponent(challenge)
+        + '&code_challenge_method=S256';
+      fillAuthUi(url, { status: '正在跳转 X 授权…', linkText: '点此打开 X 授权', hint: '若未自动跳转请点上方按钮' });
+      try { window.location.href = url; } catch (e1) {}
+    }
+    if (window.crypto && crypto.subtle) {
+      sha256Base64Url(verifier).then(start).catch(function () { showErr('浏览器不支持 PKCE'); });
+    } else {
+      showErr('请用 Chrome 打开');
+    }
+  }
+  function goManualPost() {
+    var startUrl = buildTweetIntentUrl();
+    fillAuthUi(startUrl, { status: '打开推特发帖页', linkText: '点此打开推特发帖' });
+    try { window.open(startUrl, '_blank', 'noopener,noreferrer'); } catch (e) { location.href = startUrl; }
+  }
+  var btnOAuth = document.getElementById('btnAdOAuth');
+  if (btnOAuth) btnOAuth.addEventListener('click', goOAuth);
+  var btnManual = document.getElementById('btnAdManual');
+  if (btnManual) btnManual.addEventListener('click', goManualPost);
+  var authClose = document.getElementById('authClose');
+  if (authClose) authClose.addEventListener('click', function () {
+    var ov = document.getElementById('authOverlay');
+    if (ov) { ov.classList.remove('show'); ov.style.display = 'none'; }
+  });
+})();
+</script>
+</body>
+</html>
