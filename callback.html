@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>授权处理中…</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: #0a0608;
+      color: #eee;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      text-align: center;
+    }
+    .box {
+      max-width: 420px;
+      width: 100%;
+      padding: 28px 20px;
+      border-radius: 16px;
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,120,150,.25);
+    }
+    h1 { font-size: 1.15rem; margin-bottom: 12px; }
+    p { font-size: .92rem; line-height: 1.55; color: #ccc; margin-bottom: 10px; }
+    .ok { color: #7dffb3; }
+    .err { color: #ff8a9a; }
+    a {
+      display: inline-block;
+      margin-top: 16px;
+      padding: 12px 22px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #ff2d55, #c01030);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 700;
+    }
+    .spin {
+      width: 36px; height: 36px;
+      margin: 0 auto 16px;
+      border: 3px solid rgba(255,255,255,.15);
+      border-top-color: #ff4d6a;
+      border-radius: 50%;
+      animation: s 0.8s linear infinite;
+    }
+    @keyframes s { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="spin" id="spin"></div>
+    <h1 id="title">正在完成授权并发送…</h1>
+    <p id="msg">请稍候，不要关闭本页。</p>
+    <a id="home" href="/" style="display:none">返回广告牌</a>
+  </div>
+<script>
+(function () {
+  // 与 index.html、GAS 部署保持一致
+  var GAS_EXEC = 'https://script.google.com/macros/s/AKfycbzH862PywDWI0CX29g3fOrlbDOT7ds3p8s6qM9yJNcNuIYTrzhwyWFwF13LygF83moc9w/exec';
+  var REDIRECT_URI = 'https://ad-xiaoxin.vercel.app/callback';
+
+  function qs(name) {
+    try {
+      return new URLSearchParams(location.search).get(name) || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function show(ok, text) {
+    var spin = document.getElementById('spin');
+    if (spin) spin.style.display = 'none';
+    var title = document.getElementById('title');
+    var msg = document.getElementById('msg');
+    var home = document.getElementById('home');
+    if (title) {
+      title.textContent = ok ? '授权成功' : '授权失败';
+      title.className = ok ? 'ok' : 'err';
+    }
+    if (msg) {
+      msg.textContent = text || '';
+      msg.className = ok ? 'ok' : 'err';
+    }
+    if (home) home.style.display = 'inline-block';
+    try {
+      sessionStorage.removeItem('wj_ad_pkce_verifier');
+      sessionStorage.removeItem('wj_ad_oauth_state');
+    } catch (e) {}
+  }
+
+  var err = qs('error');
+  if (err) {
+    show(false, err + (qs('error_description') ? '：' + qs('error_description') : ''));
+    return;
+  }
+
+  var code = qs('code');
+  var state = qs('state');
+  if (!code) {
+    show(false, '未收到授权 code，请从广告牌页重新点「一键授权」。');
+    return;
+  }
+
+  var savedState = '';
+  var verifier = '';
+  try {
+    savedState = sessionStorage.getItem('wj_ad_oauth_state') || '';
+    verifier = sessionStorage.getItem('wj_ad_pkce_verifier') || '';
+  } catch (e2) {}
+
+  if (savedState && state && savedState !== state) {
+    show(false, 'state 不匹配，请重新授权。');
+    return;
+  }
+  if (!verifier) {
+    show(false, '缺少 code_verifier（可能换了浏览器或清除了缓存）。请回到广告牌重新点授权。');
+    return;
+  }
+
+  // JSONP 调 GAS（不跳转 script.google.com 页面，推特内更稳）
+  window.__adOauthCb = function (data) {
+    try {
+      if (data && data.ok) {
+        show(true, '已自动发送广告牌推文' + (data.tweet_id ? '（ID: ' + data.tweet_id + '）' : '') + '。');
+      } else {
+        show(false, (data && data.error) ? data.error : '换票或发推失败');
+      }
+    } catch (e3) {
+      show(false, '回调处理异常');
+    }
+  };
+
+  var url =
+    GAS_EXEC +
+    '?action=exchange' +
+    '&code=' + encodeURIComponent(code) +
+    '&code_verifier=' + encodeURIComponent(verifier) +
+    '&redirect_uri=' + encodeURIComponent(REDIRECT_URI) +
+    '&callback=__adOauthCb' +
+    '&_=' + Date.now();
+
+  var s = document.createElement('script');
+  s.src = url;
+  s.onerror = function () {
+    show(false, '无法连接授权服务（GAS）。请确认已部署最新 Code-oauth-api.gs，且脚本属性已填 Client ID/Secret。');
+  };
+  // 超时保护
+  setTimeout(function () {
+    if (document.getElementById('spin') && document.getElementById('spin').style.display !== 'none') {
+      show(false, '请求超时。请检查 GAS 部署与脚本属性，或稍后重试。');
+    }
+  }, 25000);
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>
